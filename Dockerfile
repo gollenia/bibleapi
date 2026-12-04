@@ -1,5 +1,8 @@
 # --- STAGE 1: Kompilieren im Go-Container ---
-FROM golang:1.26-alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS builder
+
+ARG TARGETOS
+ARG TARGETARCH
 
 # Build-Tools installieren (wird für manche OS-Pakete benötigt)
 RUN apk add --no-cache git
@@ -15,7 +18,7 @@ COPY . .
 
 # Das Binary absolut statisch und optimiert für Linux kompilieren
 # (-ldflags "-w -s" entfernt Debug-Infos und spart massig Platz)
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-w -s" -o bibleapi .
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -ldflags="-w -s" -o bibleapi .
 
 # --- STAGE 2: Das minimale Laufzeit-Image ---
 FROM alpine:3.19
