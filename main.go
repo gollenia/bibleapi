@@ -1,7 +1,6 @@
 package main
 
 import (
-	"database/sql"
 	"log"
 	"sort"
 	"strings"
@@ -12,129 +11,99 @@ import (
 
 func main() {
 	initStorage()
+	log.Fatal(newApp().Listen(":8080"))
+}
 
+func newApp() *fiber.App {
 	app := fiber.New()
-
-	app.Get("/health", func(c *fiber.Ctx) error {
-		return c.SendStatus(fiber.StatusNoContent)
-	})
-
+	app.Get("/health", func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusNoContent) })
 	app.Get("/books", func(c *fiber.Ctx) error {
-		translationParam := getTranslationParam(c)
-		booksMap := bookCache[translationParam]
-		var booksList []Book
-		for _, b := range booksMap {
-			booksList = append(booksList, b)
+		name := getTranslationParam(c)
+		t := translations[name]
+		books := make([]Book, 0, len(t.books))
+		for _, b := range t.books {
+			books = append(books, b)
 		}
-		return c.JSON(fiber.Map{"translation": translationParam, "books": booksList})
+		sort.Slice(books, func(i, j int) bool { return books[i].Order < books[j].Order })
+		return c.JSON(fiber.Map{"translation": name, "books": books})
 	})
-
 	app.Get("/schema", func(c *fiber.Ctx) error {
-		translationParam := getTranslationParam(c)
-		rawSchema := schemaCache[translationParam]
-		booksMap := bookCache[translationParam]
-
-		type SortedBook struct {
+		name := getTranslationParam(c)
+		t := translations[name]
+		type schemaBook struct {
 			ID     string      `json:"id"`
 			Name   string      `json:"name"`
 			Order  int         `json:"order"`
 			Verses map[int]int `json:"verses"`
 		}
-
-		var output []SortedBook
-
-		for shortName, chaptersMap := range rawSchema {
-			longName := shortName
-			order := 999
-
-			if b, exists := booksMap[shortName]; exists {
-				longName = b.LongName
-				order = b.Order
-			}
-
-			output = append(output, SortedBook{
-				ID:     shortName,
-				Name:   longName,
-				Order:  order,
-				Verses: chaptersMap,
-			})
+		output := make([]schemaBook, 0, len(t.schema))
+		for short, chapters := range t.schema {
+			b := t.books[short]
+			output = append(output, schemaBook{ID: b.ShortName, Name: b.LongName, Order: b.Order, Verses: chapters})
 		}
-
-		sort.Slice(output, func(i, j int) bool {
-			return output[i].Order < output[j].Order
-		})
-
-		return c.JSON(fiber.Map{
-			"translation": translationParam,
-			"schema":      output,
-		})
+		sort.Slice(output, func(i, j int) bool { return output[i].Order < output[j].Order })
+		return c.JSON(fiber.Map{"translation": name, "schema": output})
 	})
-
 	app.Get("/verses/*", func(c *fiber.Ctx) error {
-		path := c.Params("*")
-		translationParam := getTranslationParam(c)
-		db := dbConnections[translationParam]
-
-		req := parseBibleUri(path)
-		if req.BookStr == "" {
+		name := getTranslationParam(c)
+		t := translations[name]
+		req := parseBibleUri(c.Params("*"))
+		if req.BookStr == "" || req.StartChap < 1 {
 			return c.Status(400).JSON(fiber.Map{"error": "Invalid URL format."})
 		}
-
-		book, bookExists := bookCache[translationParam][req.BookStr]
-		if !bookExists {
+		key, ok := t.aliases[req.BookStr]
+		if !ok {
 			return c.Status(404).JSON(fiber.Map{"error": "Book not found: " + req.BookStr})
 		}
-
-		var rows *sql.Rows
-		var err error
-
-		if !req.IsRange {
-			if req.StartVerse == 0 {
-				rows, err = db.Query("SELECT book_id, chapter, verse, text, linebreak FROM verses WHERE book_id = ? AND chapter = ? ORDER BY verse", book.ID, req.StartChap)
-			} else {
-				rows, err = db.Query("SELECT book_id, chapter, verse, text, linebreak FROM verses WHERE book_id = ? AND chapter = ? AND verse = ? ORDER BY verse", book.ID, req.StartChap, req.StartVerse)
-			}
-		} else {
-			if req.StartChap == req.EndChap {
-				rows, err = db.Query("SELECT book_id, chapter, verse, text, linebreak FROM verses WHERE book_id = ? AND chapter = ? AND verse BETWEEN ? AND ? ORDER BY verse", book.ID, req.StartChap, req.StartVerse, req.EndVerse)
-			} else {
-				query := `SELECT book_id, chapter, verse, text, linebreak FROM verses 
-                          WHERE book_id = ? AND (
-                              (chapter = ? AND verse >= ?) OR 
-                              (chapter = ? AND verse <= ?) OR 
-                              (chapter > ? AND chapter < ?)
-                          ) ORDER BY chapter, verse`
-				rows, err = db.Query(query, book.ID, req.StartChap, req.StartVerse, req.EndChap, req.EndVerse, req.StartChap, req.EndChap)
-			}
+		book, ok := t.books[key]
+		if !ok {
+			return c.Status(404).JSON(fiber.Map{"error": "Book not found: " + req.BookStr})
 		}
-
+		chapterCol := "CAST(chapter AS INTEGER)"
+		verseCol := "CAST(startVerse AS INTEGER)"
+		query := "SELECT " + chapterCol + ", " + verseCol + ", verseText FROM verses WHERE book = ?"
+		bookArg := book.Code
+		args := []any{bookArg}
+		if !req.IsRange {
+			query += " AND " + chapterCol + " = ?"
+			args = append(args, req.StartChap)
+			if req.StartVerse != 0 {
+				query += " AND " + verseCol + " = ?"
+				args = append(args, req.StartVerse)
+			}
+		} else if req.StartChap == req.EndChap {
+			query += " AND " + chapterCol + " = ? AND " + verseCol + " BETWEEN ? AND ?"
+			args = append(args, req.StartChap, req.StartVerse, req.EndVerse)
+		} else {
+			query += " AND ((" + chapterCol + " = ? AND " + verseCol + " >= ?) OR (" + chapterCol + " = ? AND " + verseCol + " <= ?) OR (" + chapterCol + " > ? AND " + chapterCol + " < ?))"
+			args = append(args, req.StartChap, req.StartVerse, req.EndChap, req.EndVerse, req.StartChap, req.EndChap)
+		}
+		query += " ORDER BY " + chapterCol + ", " + verseCol
+		rows, err := t.db.Query(query, args...)
 		if err != nil {
 			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 		}
 		defer rows.Close()
-
-		var results []VerseResponse
+		results := make([]VerseResponse, 0)
 		for rows.Next() {
-			var v VerseResponse
-			if err := rows.Scan(&v.BookID, &v.Chapter, &v.Verse, &v.Text, &v.Linebreak); err != nil {
+			v := VerseResponse{BookID: book.ID}
+			if err := rows.Scan(&v.Chapter, &v.Verse, &v.Text); err != nil {
 				return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 			}
 			results = append(results, v)
 		}
-
-		return c.JSON(fiber.Map{"translation": translationParam, "book": book.LongName, "verses": results})
+		if err := rows.Err(); err != nil {
+			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		}
+		return c.JSON(fiber.Map{"translation": name, "book": book.LongName, "verses": results})
 	})
-
-	log.Fatal(app.Listen(":8080"))
+	return app
 }
 
 func getTranslationParam(c *fiber.Ctx) string {
-	param := strings.ToLower(c.Query("translation", ""))
-	if _, exists := dbConnections[param]; exists {
-		return param
+	name := strings.ToLower(c.Query("translation", ""))
+	if _, ok := translations[name]; ok {
+		return name
 	}
-	for k := range dbConnections {
-		return k
-	}
-	return ""
+	return defaultTranslation
 }

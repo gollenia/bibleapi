@@ -29,7 +29,8 @@ WORKDIR /app
 
 # Binary und Bibeldatenbanken ins Laufzeit-Image übernehmen
 COPY --from=builder /app/bibleapi .
-COPY db/*.SQLite3 ./db/
+COPY db/*_esword.db ./db/
+COPY BIBLE_SOURCES.md ./
 
 # Den Port für Fiber nach außen freigeben
 EXPOSE 8080

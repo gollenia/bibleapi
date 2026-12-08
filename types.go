@@ -1,6 +1,7 @@
 package main
 
 type Book struct {
+	Code      string `json:"code,omitempty"`
 	ID        int    `json:"id"`
 	ShortName string `json:"short_name"`
 	LongName  string `json:"long_name"`
@@ -20,12 +21,12 @@ type VerseResponse struct {
 }
 
 type BibleRequest struct {
-	BookStr     string
-	StartChap   int
-	StartVerse  int
-	EndChap     int
-	EndVerse    int
-	IsRange     bool
+	BookStr    string
+	StartChap  int
+	StartVerse int
+	EndChap    int
+	EndVerse   int
+	IsRange    bool
 }
 
 type ChapterSchema struct {
@@ -34,7 +35,7 @@ type ChapterSchema struct {
 }
 
 type BookSchema struct {
-	Book      string          `json:"book"`
-	Order     int             `json:"order"` // Zum sauberen Sortieren
-	Chapters  []ChapterSchema `json:"chapters"`
+	Book     string          `json:"book"`
+	Order    int             `json:"order"` // Zum sauberen Sortieren
+	Chapters []ChapterSchema `json:"chapters"`
 }

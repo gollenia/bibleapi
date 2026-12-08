@@ -3,7 +3,7 @@
 .docker
 .env
 db/*
-!db/*.SQLite3
+!db/*_esword.db
 bibleapi
 bibleapi_linux
 *.log
