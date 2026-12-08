@@ -12,12 +12,14 @@ import (
 
 type translation struct {
 	db      *sql.DB
+	info    TranslationInfo
 	books   map[string]Book
 	aliases map[string]string
 	schema  map[string]map[int]int
 }
 
 var translations map[string]*translation
+var translationAliases map[string]string
 var defaultTranslation string
 
 func initStorage() {
@@ -62,6 +64,26 @@ func initStorage() {
 		names = append(names, name)
 	}
 	sort.Strings(names)
+	translationAliases = make(map[string]string)
+	ambiguous := make(map[string]bool)
+	for _, name := range names {
+		t := translations[name]
+		t.info.Translation = name
+		key := strings.ToLower(t.info.Key)
+		if _, isFilename := translations[key]; isFilename && key != name {
+			log.Printf("WARNING: translation key %s conflicts with a filename", key)
+			continue
+		}
+		if previous, exists := translationAliases[key]; exists && previous != name {
+			delete(translationAliases, key)
+			ambiguous[key] = true
+			log.Printf("WARNING: duplicate translation key %s", key)
+			continue
+		}
+		if !ambiguous[key] {
+			translationAliases[key] = name
+		}
+	}
 	defaultTranslation = names[0]
 	if _, ok := translations["sch_esword"]; ok {
 		defaultTranslation = "sch_esword"
@@ -70,6 +92,45 @@ func initStorage() {
 
 func loadTranslation(db *sql.DB) (*translation, error) {
 	t := &translation{db: db, books: make(map[string]Book), aliases: make(map[string]string), schema: make(map[string]map[int]int)}
+	infoRows, err := db.Query(`SELECT key, name, license, lang, font, direction FROM info`)
+	if err != nil {
+		return nil, fmt.Errorf("cannot load translation info: %w", err)
+	}
+	if !infoRows.Next() {
+		err := infoRows.Err()
+		infoRows.Close()
+		if err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("translation info is empty")
+	}
+	var license, font sql.NullString
+	if err := infoRows.Scan(&t.info.Key, &t.info.Name, &license, &t.info.Lang, &font, &t.info.Direction); err != nil {
+		infoRows.Close()
+		return nil, err
+	}
+	if infoRows.Next() {
+		infoRows.Close()
+		return nil, fmt.Errorf("translation info must contain exactly one row")
+	}
+	if err := infoRows.Err(); err != nil {
+		infoRows.Close()
+		return nil, err
+	}
+	infoRows.Close()
+	t.info.Key = strings.TrimSpace(t.info.Key)
+	if t.info.Key == "" || strings.TrimSpace(t.info.Name) == "" || strings.TrimSpace(t.info.Lang) == "" {
+		return nil, fmt.Errorf("translation info is missing key, name or language")
+	}
+	if t.info.Direction != "ltr" && t.info.Direction != "rtl" {
+		return nil, fmt.Errorf("invalid text direction %q", t.info.Direction)
+	}
+	if license.Valid && strings.TrimSpace(license.String) != "" {
+		t.info.License = &license.String
+	}
+	if font.Valid && strings.TrimSpace(font.String) != "" {
+		t.info.Font = &font.String
+	}
 	verseColumns, err := db.Query(`SELECT book, chapter, startVerse, endVerse, verseText FROM verses LIMIT 0`)
 	if err != nil {
 		return nil, fmt.Errorf("unsupported verses schema: %w", err)

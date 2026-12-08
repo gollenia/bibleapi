@@ -5,7 +5,7 @@ Small Go API for serving Bible content from one or more SQLite databases.
 The service:
 
 - loads every supported SQLite database in `./db` at startup
-- exposes book metadata for each translation
+- exposes translation and book metadata
 - exposes a chapter/verse schema
 - returns verses for single verses, chapters, and verse ranges
 
@@ -82,6 +82,32 @@ If `translation` is omitted or unknown, the API uses `sch_esword` when available
 otherwise it uses the first translation in alphabetical order.
 
 ## API Endpoints
+
+### `GET /translations`
+
+Lists the available translations and their display information from each database's
+`info` table. `key` may also be used as the `translation` query parameter; the
+original filename-based `translation` value remains supported. `font` and `license`
+are `null` when the database has no value.
+
+```json
+{
+  "translations": [
+    {
+      "translation": "wlc_esword",
+      "key": "wlc",
+      "name": "Westminster-Leningrad Codex",
+      "license": "Public Domain",
+      "lang": "hb",
+      "font": "hebrew",
+      "direction": "rtl"
+    }
+  ]
+}
+```
+
+`font` is an application-defined alias, not a font file or a CSS font-family name.
+The current `lang` values `gr` and `hb` are database identifiers, not BCP 47 codes.
 
 ### `GET /books`
 
@@ -207,7 +233,8 @@ Response shape:
 Each translation database must have a `verses` table containing `book`,
 `chapter`, `startVerse`, `endVerse`, and `verseText`, and a `books` table
 containing `id`, `code`, `short_name`, `long_name`, `section`, `order`,
-`testament`, and `number`. Book metadata is read from the database, and
+`testament`, and `number`. Each database also needs an `info` table with exactly
+one row containing `key`, `name`, `license`, `lang`, `font`, and `direction`. Book metadata is read from the database, and
 `/books` and `/schema` only include books for which verses exist.
 
 Chapter and verse counts are computed at startup; a count is not necessarily

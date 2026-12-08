@@ -1,5 +1,15 @@
 package main
 
+type TranslationInfo struct {
+	Translation string  `json:"translation"`
+	Key         string  `json:"key"`
+	Name        string  `json:"name"`
+	License     *string `json:"license"`
+	Lang        string  `json:"lang"`
+	Font        *string `json:"font"`
+	Direction   string  `json:"direction"`
+}
+
 type Book struct {
 	Code      string `json:"code,omitempty"`
 	ID        int    `json:"id"`

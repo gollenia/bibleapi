@@ -17,6 +17,14 @@ func main() {
 func newApp() *fiber.App {
 	app := fiber.New()
 	app.Get("/health", func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusNoContent) })
+	app.Get("/translations", func(c *fiber.Ctx) error {
+		items := make([]TranslationInfo, 0, len(translations))
+		for _, t := range translations {
+			items = append(items, t.info)
+		}
+		sort.Slice(items, func(i, j int) bool { return items[i].Key < items[j].Key })
+		return c.JSON(fiber.Map{"translations": items})
+	})
 	app.Get("/books", func(c *fiber.Ctx) error {
 		name := getTranslationParam(c)
 		t := translations[name]
@@ -104,6 +112,9 @@ func getTranslationParam(c *fiber.Ctx) string {
 	name := strings.ToLower(c.Query("translation", ""))
 	if _, ok := translations[name]; ok {
 		return name
+	}
+	if canonical, ok := translationAliases[name]; ok {
+		return canonical
 	}
 	return defaultTranslation
 }

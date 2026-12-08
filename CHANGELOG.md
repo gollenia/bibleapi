@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.0.1] - 2026-12-08
+
+### Added
+
+- Expose translation display metadata at `/translations` and accept the short translation keys from the `info` tables.
+
+### Changed
+
+- Translation databases must contain one `info` row with display metadata; databases without it are skipped.
+
+### Fixed
+
+- Correct the Schlachter 1951 and SBL Greek New Testament license metadata to CC BY 4.0.
+
 ## [1.0.0] - 2026-12-08
 
 ### Added
