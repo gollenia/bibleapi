@@ -109,6 +109,83 @@ are `null` when the database has no value.
 `font` is an application-defined alias, not a font file or a CSS font-family name.
 The current `lang` values `gr` and `hb` are database identifiers, not BCP 47 codes.
 
+### `GET /verse-of-the-day`
+
+Returns the daily passage from the bundled HelloAO Verse of the Day dataset,
+including the text from the chosen Bible translation. No upstream request is made
+at runtime. By default the date is today in UTC and the translation is `sch_esword`
+when available (otherwise, the first available translation alphabetically).
+Use `date=YYYY-MM-DD` for a specific local calendar date, or pass an IANA
+`timezone` such as `Europe/Vienna` to calculate today in that zone.
+
+```bash
+curl "http://localhost:8080/verse-of-the-day?translation=slt&original=true&date=2026-12-25"
+```
+
+Query parameters:
+
+| Parameter | Meaning |
+| --- | --- |
+| `translation` | A filename-based ID such as `sch_esword` or a key such as `slt` from `/translations`. Defaults to the API's default translation. |
+| `original` | Set to `true` to include Hebrew for the Old Testament or Greek for the New Testament. Defaults to `false`. |
+| `date` | Optional calendar date in `YYYY-MM-DD` format. Takes precedence over the date calculated from `timezone`. |
+| `timezone` | Optional IANA time zone such as `Europe/Vienna`, used to calculate today's date. Defaults to UTC. |
+
+The following response shows the structure for the request above; verse texts are
+shortened for this example:
+
+```json
+{
+  "date": "2026-12-25",
+  "reference": {
+    "book": "ISA",
+    "chapter": 9,
+    "verse": 6,
+    "categories": ["christmas"]
+  },
+  "passage": {
+    "translation": "sch_esword",
+    "book": "Jesaja",
+    "verses": [
+      {"book_id": 290, "chapter": 9, "verse": 6, "text": "…", "linebreak": 0}
+    ]
+  },
+  "original": {
+    "translation": "wlc_esword",
+    "book": "Jesaja",
+    "verses": [
+      {"book_id": 290, "chapter": 9, "verse": 5, "text": "…", "linebreak": 0}
+    ]
+  }
+}
+```
+
+`reference` is the HelloAO reference in English versification. It may have an
+`endVerse` for a multi-verse passage. Render the `passage.verses` array in order;
+when requested, render the `original.verses` array separately. These arrays hold
+each translation's actual chapter and verse numbers, which may differ from
+`reference` and from each other. In the example, Isaiah 9:6 maps to Hebrew
+Isaiah 9:5. `original` is omitted unless requested. The `translation` fields in
+the response contain filename-based IDs even when the request uses a short key.
+
+For an app, choose the desired Bible using `/translations` and make one request
+to `/verse-of-the-day` for both texts. Use the `date` parameter for the user's
+local calendar date or provide their IANA `timezone`; the server cannot infer the
+user's time zone. Translation details such as language, font alias, and reading
+direction are available from `/translations` and may be cached by the app. Preserve
+Unicode and the text's source markup. The bundled mapping covers the included
+translations; a new Bible with a different versification needs an explicit mapping.
+
+The selection follows HelloAO's standard convention using the bundled dataset,
+including its holiday dates. Movable holidays are available only for years listed
+in the dataset; the dataset is a snapshot and is not automatically updated. If a
+translation does not contain the selected passage, or a full mapping is not
+available, the API responds with `404` and, when selected, the reference rather
+than a different verse. An unknown translation or unavailable original-language
+database also returns `404`. Invalid dates, time zones or `original` values return
+`400`; database failures return `500`.
+See [BIBLE_SOURCES.md](BIBLE_SOURCES.md) for dataset licenses and attribution.
+
 ### `GET /books`
 
 Returns the list of books for a translation.

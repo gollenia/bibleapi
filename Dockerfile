@@ -31,6 +31,7 @@ WORKDIR /app
 COPY --from=builder /app/bibleapi .
 COPY db/*_esword.db ./db/
 COPY BIBLE_SOURCES.md ./
+COPY data/helloao-LICENSE.txt data/versification-LICENSE.txt ./licenses/
 
 # Den Port für Fiber nach außen freigeben
 EXPOSE 8080

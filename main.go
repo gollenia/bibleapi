@@ -17,6 +17,7 @@ func main() {
 func newApp() *fiber.App {
 	app := fiber.New()
 	app.Get("/health", func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusNoContent) })
+	app.Get("/verse-of-the-day", dailyVerseHandler)
 	app.Get("/translations", func(c *fiber.Ctx) error {
 		items := make([]TranslationInfo, 0, len(translations))
 		for _, t := range translations {

@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.1.0] - 2026-12-20
+
+### Added
+
+- Add `/verse-of-the-day` with a bundled HelloAO dataset, translation selection, optional original-language text and versification mapping.
+
 ## [1.0.1] - 2026-12-08
 
 ### Added
